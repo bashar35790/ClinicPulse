@@ -2,12 +2,15 @@ import { Router } from 'express';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
 import { prisma } from '../../lib/prisma';
+import { emitQueueUpdated, emitUserNotification } from '../../lib/socket';
 import {
   dhakaDateTimeToUtc,
+  formatUtcToDhakaTime,
   generateDaySlots,
   getDhakaDayOfWeek,
   getTodayDhakaDateString,
   parseDhakaDateToDbDate,
+  toDhakaDateString,
 } from '../../lib/time';
 import { requireAuth, requireRole } from '../../middleware/auth';
 import { AppError, asyncHandler } from '../../middleware/error';
@@ -42,6 +45,12 @@ const updateScheduleSchema = z.object({
       })
     )
     .min(1),
+});
+
+const unavailabilitySchema = z.object({
+  startAt: z.string().datetime(),
+  endAt: z.string().datetime(),
+  reason: z.string().min(2).max(250).trim(),
 });
 
 export function createDoctorsRouter() {
@@ -164,44 +173,47 @@ export function createDoctorsRouter() {
               endTime: '13:00',
             }));
 
-      const doctor = await prisma.$transaction(async (tx) => {
-        const user = await tx.user.create({
-          data: {
-            email,
-            passwordHash,
-            fullName,
-            phone: phone ?? null,
-            role: 'DOCTOR',
-          },
-        });
+      const doctor = await prisma.$transaction(
+        async (tx) => {
+          const user = await tx.user.create({
+            data: {
+              email,
+              passwordHash,
+              fullName,
+              phone: phone ?? null,
+              role: 'DOCTOR',
+            },
+          });
 
-        const createdDoctor = await tx.doctor.create({
-          data: {
-            userId: user.id,
-            specialty,
-            branchName,
-            consultationMinutes,
-            schedules: { create: defaultSchedules },
-          },
-          include: {
-            user: { select: { id: true, email: true, fullName: true } },
-            schedules: true,
-          },
-        });
+          const createdDoctor = await tx.doctor.create({
+            data: {
+              userId: user.id,
+              specialty,
+              branchName,
+              consultationMinutes,
+              schedules: { create: defaultSchedules },
+            },
+            include: {
+              user: { select: { id: true, email: true, fullName: true } },
+              schedules: true,
+            },
+          });
 
-        await tx.auditLog.create({
-          data: {
-            actorId: req.user!.id,
-            actorRole: req.user!.role,
-            action: 'DOCTOR_CREATED',
-            entityType: 'Doctor',
-            entityId: createdDoctor.id,
-            metadata: { fullName, specialty, branchName },
-          },
-        });
+          await tx.auditLog.create({
+            data: {
+              actorId: req.user!.id,
+              actorRole: req.user!.role,
+              action: 'DOCTOR_CREATED',
+              entityType: 'Doctor',
+              entityId: createdDoctor.id,
+              metadata: { fullName, specialty, branchName },
+            },
+          });
 
-        return createdDoctor;
-      });
+          return createdDoctor;
+        },
+        { maxWait: 10000, timeout: 20000 }
+      );
 
       res.status(201).json({ doctor });
     })
@@ -226,35 +238,151 @@ export function createDoctorsRouter() {
         throw new AppError(404, 'Doctor not found');
       }
 
-      const updated = await prisma.$transaction(async (tx) => {
-        await tx.doctorSchedule.deleteMany({ where: { doctorId } });
-        await tx.doctorSchedule.createMany({
-          data: schedules.map((s) => ({
-            doctorId,
-            dayOfWeek: s.dayOfWeek,
-            startTime: s.startTime,
-            endTime: s.endTime,
-          })),
-        });
+      const updated = await prisma.$transaction(
+        async (tx) => {
+          await tx.doctorSchedule.deleteMany({ where: { doctorId } });
+          await tx.doctorSchedule.createMany({
+            data: schedules.map((s) => ({
+              doctorId,
+              dayOfWeek: s.dayOfWeek,
+              startTime: s.startTime,
+              endTime: s.endTime,
+            })),
+          });
 
-        await tx.auditLog.create({
-          data: {
-            actorId: req.user!.id,
-            actorRole: req.user!.role,
-            action: 'DOCTOR_SCHEDULE_UPDATED',
-            entityType: 'Doctor',
-            entityId: doctorId,
-            metadata: { schedules },
-          },
-        });
+          await tx.auditLog.create({
+            data: {
+              actorId: req.user!.id,
+              actorRole: req.user!.role,
+              action: 'DOCTOR_SCHEDULE_UPDATED',
+              entityType: 'Doctor',
+              entityId: doctorId,
+              metadata: { schedules },
+            },
+          });
 
-        return tx.doctorSchedule.findMany({
-          where: { doctorId },
-          orderBy: { dayOfWeek: 'asc' },
-        });
-      });
+          return tx.doctorSchedule.findMany({
+            where: { doctorId },
+            orderBy: { dayOfWeek: 'asc' },
+          });
+        },
+        { maxWait: 10000, timeout: 20000 }
+      );
 
       res.json({ doctorId, schedules: updated });
+    })
+  );
+
+  router.post(
+    '/:id/unavailability',
+    requireRole('DOCTOR', 'RECEPTIONIST', 'ADMIN'),
+    validateBody(unavailabilitySchema),
+    asyncHandler(async (req, res) => {
+      const doctorId = String(req.params.id);
+      const { startAt, endAt, reason } = req.body as z.infer<typeof unavailabilitySchema>;
+
+      if (req.user!.role === 'DOCTOR' && req.user!.doctorId !== doctorId) {
+        throw new AppError(403, 'Doctors can only mark their own unavailability');
+      }
+
+      const startDate = new Date(startAt);
+      const endDate = new Date(endAt);
+      if (endDate <= startDate) {
+        throw new AppError(400, 'endAt must be after startAt');
+      }
+
+      const txResult = await prisma.$transaction(
+        async (tx) => {
+          const locked = await tx.$queryRaw<Array<{ id: string }>>`
+            SELECT id FROM "Doctor" WHERE id = ${doctorId} FOR UPDATE
+          `;
+          if (locked.length === 0) {
+            throw new AppError(404, 'Doctor not found');
+          }
+
+          const doctor = await tx.doctor.findUniqueOrThrow({
+            where: { id: doctorId },
+            include: { user: { select: { fullName: true } } },
+          });
+
+          const unavailability = await tx.doctorUnavailability.create({
+            data: {
+              doctorId,
+              startAt: startDate,
+              endAt: endDate,
+              reason,
+              createdById: req.user!.id,
+            },
+          });
+
+          const affected = await tx.appointment.findMany({
+            where: {
+              doctorId,
+              slotStart: { gte: startDate, lt: endDate },
+              status: { in: ['BOOKED', 'CHECKED_IN'] },
+            },
+          });
+
+          if (affected.length > 0) {
+            await tx.appointment.updateMany({
+              where: { id: { in: affected.map((a) => a.id) } },
+              data: { needsReschedule: true },
+            });
+          }
+
+          const notifications = [];
+          for (const appt of affected) {
+            const dateStr = toDhakaDateString(appt.slotStart);
+            const timeStr = formatUtcToDhakaTime(appt.slotStart);
+            const note = await tx.notification.create({
+              data: {
+                userId: appt.patientId,
+                appointmentId: appt.id,
+                type: 'DOCTOR_UNAVAILABLE',
+                message: `${doctor.user.fullName} is unavailable on ${dateStr} (${timeStr} Dhaka). Reason: ${reason}. Please contact reception or cancel/rebook.`,
+              },
+            });
+            notifications.push(note);
+          }
+
+          await tx.auditLog.create({
+            data: {
+              actorId: req.user!.id,
+              actorRole: req.user!.role,
+              action: 'DOCTOR_UNAVAILABILITY_CREATED',
+              entityType: 'DoctorUnavailability',
+              entityId: unavailability.id,
+              metadata: {
+                doctorId,
+                startAt,
+                endAt,
+                reason,
+                flaggedAppointments: affected.length,
+              },
+            },
+          });
+
+          return {
+            unavailability,
+            flaggedCount: affected.length,
+            affectedDates: Array.from(new Set(affected.map((a) => toDhakaDateString(a.slotStart)))),
+            notifications,
+          };
+        },
+        { maxWait: 10000, timeout: 20000 }
+      );
+
+      for (const d of txResult.affectedDates) {
+        emitQueueUpdated(doctorId, d);
+      }
+      for (const n of txResult.notifications) {
+        emitUserNotification(n.userId, n);
+      }
+
+      res.status(201).json({
+        unavailability: txResult.unavailability,
+        flaggedCount: txResult.flaggedCount,
+      });
     })
   );
 
