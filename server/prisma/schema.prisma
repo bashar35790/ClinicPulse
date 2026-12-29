@@ -14,12 +14,113 @@ enum Role {
   ADMIN
 }
 
+enum AppointmentStatus {
+  BOOKED
+  CHECKED_IN
+  IN_CONSULTATION
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
 model User {
-  id           String   @id @default(uuid())
-  email        String   @unique
-  passwordHash String
-  fullName     String
-  phone        String?
-  role         Role     @default(PATIENT)
-  createdAt    DateTime @default(now())
+  id                     String                 @id @default(uuid())
+  email                  String                 @unique
+  passwordHash           String
+  fullName               String
+  phone                  String?
+  role                   Role                   @default(PATIENT)
+  createdAt              DateTime               @default(now())
+  doctorProfile          Doctor?
+  appointments           Appointment[]          @relation("PatientAppointments")
+  notifications          Notification[]
+  auditLogs              AuditLog[]             @relation("ActorAuditLogs")
+  createdUnavailabilities DoctorUnavailability[] @relation("CreatedUnavailabilities")
+}
+
+model Doctor {
+  id                  String                 @id @default(uuid())
+  userId              String                 @unique
+  specialty           String
+  branchName          String
+  consultationMinutes Int                    @default(15)
+  isActive            Boolean                @default(true)
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  schedules           DoctorSchedule[]
+  unavailabilities    DoctorUnavailability[]
+  appointments        Appointment[]
+}
+
+model DoctorSchedule {
+  id        String @id @default(uuid())
+  doctorId  String
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  doctor    Doctor @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, dayOfWeek])
+}
+
+model DoctorUnavailability {
+  id          String   @id @default(uuid())
+  doctorId    String
+  startAt     DateTime @db.Timestamptz(3)
+  endAt       DateTime @db.Timestamptz(3)
+  reason      String
+  createdById String
+  createdAt   DateTime @default(now())
+  doctor      Doctor   @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  createdBy   User     @relation("CreatedUnavailabilities", fields: [createdById], references: [id])
+
+  @@index([doctorId, startAt, endAt])
+}
+
+model Appointment {
+  id              String            @id @default(uuid())
+  patientId       String
+  doctorId        String
+  slotStart       DateTime          @db.Timestamptz(3)
+  queueDate       DateTime          @db.Date
+  serialNumber    Int
+  status          AppointmentStatus @default(BOOKED)
+  needsReschedule Boolean           @default(false)
+  reason          String?
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+  patient         User              @relation("PatientAppointments", fields: [patientId], references: [id])
+  doctor          Doctor            @relation(fields: [doctorId], references: [id])
+  notifications   Notification[]
+
+  @@index([patientId, queueDate])
+  @@index([doctorId, queueDate, status])
+}
+
+model Notification {
+  id            String       @id @default(uuid())
+  userId        String
+  appointmentId String?
+  type          String
+  message       String
+  isRead        Boolean      @default(false)
+  createdAt     DateTime     @default(now())
+  user          User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  @@index([userId, isRead, createdAt])
+}
+
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String
+  actorRole  Role
+  action     String
+  entityType String
+  entityId   String
+  metadata   Json?
+  createdAt  DateTime @default(now())
+  actor      User     @relation("ActorAuditLogs", fields: [actorId], references: [id])
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
 }
