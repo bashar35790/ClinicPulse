@@ -1,8 +1,8 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { DhakaCalendar } from '@/components/DhakaCalendar';
+import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { DhakaCalendar } from "@/components/DhakaCalendar";
 import {
   BellIcon,
   CalendarIcon,
@@ -10,11 +10,11 @@ import {
   PulseLogoIcon,
   SearchIcon,
   UsersIcon,
-} from '@/components/Icons';
-import { NavShell } from '@/components/NavShell';
-import { apiFetch, AuthUser, getStoredAuth } from '@/lib/api';
-import { getTodayDhakaDate } from '@/lib/dhaka';
-import { createClinicSocket } from '@/lib/socket';
+} from "@/components/Icons";
+import { NavShell } from "@/components/NavShell";
+import { apiFetch, AuthUser, getStoredAuth } from "@/lib/api";
+import { getTodayDhakaDate } from "@/lib/dhaka";
+import { createClinicSocket } from "@/lib/socket";
 
 interface PatientItem {
   id: string;
@@ -61,45 +61,58 @@ interface FlaggedAppt {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  BOOKED: 'bg-[#E5F4EF] text-[#116049]',
-  CHECKED_IN: 'bg-sky-50 text-sky-700',
-  IN_CONSULTATION: 'bg-[#0E4A3A] text-white',
-  COMPLETED: 'bg-emerald-50 text-emerald-700',
-  CANCELLED: 'bg-slate-100 text-slate-500',
-  NO_SHOW: 'bg-amber-50 text-amber-700',
+  BOOKED: "bg-[#E5F4EF] text-[#116049]",
+  CHECKED_IN: "bg-sky-50 text-sky-700",
+  IN_CONSULTATION: "bg-[#0E4A3A] text-white",
+  COMPLETED: "bg-emerald-50 text-emerald-700",
+  CANCELLED: "bg-slate-100 text-slate-500",
+  NO_SHOW: "bg-amber-50 text-amber-700",
 };
 
 export default function DeskPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState('');
+  const [token, setToken] = useState("");
   const [date, setDate] = useState(getTodayDhakaDate);
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
-  const [selectedDoctorId, setSelectedDoctorId] = useState('');
+  const [selectedDoctorId, setSelectedDoctorId] = useState("");
   const [queue, setQueue] = useState<QueueRow[]>([]);
   const [currentlyServing, setCurrentlyServing] = useState<number | null>(null);
   const [flagged, setFlagged] = useState<FlaggedAppt[]>([]);
 
-  const [searchQ, setSearchQ] = useState('');
+  const [searchQ, setSearchQ] = useState("");
   const [patients, setPatients] = useState<PatientItem[]>([]);
-  const [selectedPatient, setSelectedPatient] = useState<PatientItem | null>(null);
-  const [walkinName, setWalkinName] = useState('');
-  const [walkinPhone, setWalkinPhone] = useState('');
+  const [selectedPatient, setSelectedPatient] = useState<PatientItem | null>(
+    null,
+  );
+  const [walkinName, setWalkinName] = useState("");
+  const [walkinPhone, setWalkinPhone] = useState("");
   const [rebookTargetId, setRebookTargetId] = useState<string | null>(null);
 
-  const [error, setError] = useState('');
-  const [message, setMessage] = useState('');
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
   const [socketConnected, setSocketConnected] = useState(false);
 
-  const loadDoctorsAndFlagged = useCallback(async (authToken: string, targetDate: string) => {
-    const [docRes, flaggedRes] = await Promise.all([
-      apiFetch<{ doctors: DoctorItem[] }>(`/api/doctors?date=${targetDate}`, {}, authToken),
-      apiFetch<{ appointments: FlaggedAppt[] }>('/api/appointments/flagged', {}, authToken),
-    ]);
-    setDoctors(docRes.doctors);
-    setFlagged(flaggedRes.appointments);
-    setSelectedDoctorId((prev) => prev || docRes.doctors[0]?.id || '');
-  }, []);
+  const loadDoctorsAndFlagged = useCallback(
+    async (authToken: string, targetDate: string) => {
+      const [docRes, flaggedRes] = await Promise.all([
+        apiFetch<{ doctors: DoctorItem[] }>(
+          `/api/doctors?date=${targetDate}`,
+          {},
+          authToken,
+        ),
+        apiFetch<{ appointments: FlaggedAppt[] }>(
+          "/api/appointments/flagged",
+          {},
+          authToken,
+        ),
+      ]);
+      setDoctors(docRes.doctors);
+      setFlagged(flaggedRes.appointments);
+      setSelectedDoctorId((prev) => prev || docRes.doctors[0]?.id || "");
+    },
+    [],
+  );
 
   const loadQueue = useCallback(
     async (authToken: string, doctorId: string, targetDate: string) => {
@@ -107,32 +120,36 @@ export default function DeskPage() {
       const res = await apiFetch<{
         currentlyServingSerial: number | null;
         queue: QueueRow[];
-      }>(`/api/appointments/queue?doctorId=${doctorId}&date=${targetDate}`, {}, authToken);
+      }>(
+        `/api/appointments/queue?doctorId=${doctorId}&date=${targetDate}`,
+        {},
+        authToken,
+      );
       setQueue(res.queue);
       setCurrentlyServing(res.currentlyServingSerial);
     },
-    []
+    [],
   );
 
   const searchPatients = useCallback(async (authToken: string, q: string) => {
     const res = await apiFetch<{ patients: PatientItem[] }>(
       `/api/patients?q=${encodeURIComponent(q)}`,
       {},
-      authToken
+      authToken,
     );
     setPatients(res.patients);
   }, []);
 
   useEffect(() => {
     const auth = getStoredAuth();
-    if (!auth || auth.user.role !== 'RECEPTIONIST') {
-      router.replace('/');
+    if (!auth || auth.user.role !== "RECEPTIONIST") {
+      router.replace("/");
       return;
     }
     setUser(auth.user);
     setToken(auth.token);
     loadDoctorsAndFlagged(auth.token, date).catch((e) => setError(e.message));
-    searchPatients(auth.token, '').catch(() => {});
+    searchPatients(auth.token, "").catch(() => {});
   }, [router, date, loadDoctorsAndFlagged, searchPatients]);
 
   useEffect(() => {
@@ -143,14 +160,14 @@ export default function DeskPage() {
   useEffect(() => {
     if (!token || !selectedDoctorId) return;
     const socket = createClinicSocket(token);
-    socket.on('connect', () => {
+    socket.on("connect", () => {
       setSocketConnected(true);
-      socket.emit('joinQueue', { doctorId: selectedDoctorId, date });
+      socket.emit("joinQueue", { doctorId: selectedDoctorId, date });
       loadQueue(token, selectedDoctorId, date).catch(() => {});
       loadDoctorsAndFlagged(token, date).catch(() => {});
     });
-    socket.on('disconnect', () => setSocketConnected(false));
-    socket.on('queue:updated', () => {
+    socket.on("disconnect", () => setSocketConnected(false));
+    socket.on("queue:updated", () => {
       loadQueue(token, selectedDoctorId, date).catch(() => {});
       loadDoctorsAndFlagged(token, date).catch(() => {});
     });
@@ -161,54 +178,56 @@ export default function DeskPage() {
 
   const handleQuickCreate = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
+    setError("");
     try {
-      const res = await apiFetch<{ patient: PatientItem }>('/api/patients', {
-        method: 'POST',
+      const res = await apiFetch<{ patient: PatientItem }>("/api/patients", {
+        method: "POST",
         body: JSON.stringify({ fullName: walkinName, phone: walkinPhone }),
       });
       setSelectedPatient(res.patient);
-      setWalkinName('');
-      setWalkinPhone('');
+      setWalkinName("");
+      setWalkinPhone("");
       setMessage(`Walk-in patient ${res.patient.fullName} created & selected`);
-      await searchPatients(token, '');
+      await searchPatients(token, "");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to create patient');
+      setError(err instanceof Error ? err.message : "Failed to create patient");
     }
   };
 
   const handleBookOrRebook = async (doctorId: string, slotStart: string) => {
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
     try {
       if (rebookTargetId) {
         const res = await apiFetch<{ appointment: { serialNumber: number } }>(
           `/api/appointments/${rebookTargetId}/rebook`,
           {
-            method: 'POST',
+            method: "POST",
             body: JSON.stringify({ doctorId, slotStart }),
-          }
+          },
         );
-        setMessage(`Rebooked flagged appointment to Serial #${res.appointment.serialNumber}`);
+        setMessage(
+          `Rebooked flagged appointment to Serial #${res.appointment.serialNumber}`,
+        );
         setRebookTargetId(null);
       } else {
         if (!selectedPatient) {
-          setError('Select or quick-create a patient first');
+          setError("Select or quick-create a patient first");
           return;
         }
         const res = await apiFetch<{ appointment: { serialNumber: number } }>(
-          '/api/appointments',
+          "/api/appointments",
           {
-            method: 'POST',
+            method: "POST",
             body: JSON.stringify({
               doctorId,
               slotStart,
               patientId: selectedPatient.id,
             }),
-          }
+          },
         );
         setMessage(
-          `Booked ${selectedPatient.fullName} at Serial #${res.appointment.serialNumber}`
+          `Booked ${selectedPatient.fullName} at Serial #${res.appointment.serialNumber}`,
         );
       }
       await Promise.all([
@@ -216,15 +235,19 @@ export default function DeskPage() {
         loadQueue(token, selectedDoctorId, date),
       ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Operation failed');
+      setError(err instanceof Error ? err.message : "Operation failed");
     }
   };
 
-  const handleStatusChange = async (id: string, currentStatus: string, status: string) => {
-    setError('');
+  const handleStatusChange = async (
+    id: string,
+    currentStatus: string,
+    status: string,
+  ) => {
+    setError("");
     try {
       await apiFetch(`/api/appointments/${id}/status`, {
-        method: 'PATCH',
+        method: "PATCH",
         body: JSON.stringify({ currentStatus, status }),
       });
       await Promise.all([
@@ -232,7 +255,7 @@ export default function DeskPage() {
         loadDoctorsAndFlagged(token, date),
       ]);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Status update failed');
+      setError(err instanceof Error ? err.message : "Status update failed");
       await loadQueue(token, selectedDoctorId, date);
     }
   };
@@ -241,7 +264,7 @@ export default function DeskPage() {
 
   const selectedDoctor = doctors.find((d) => d.id === selectedDoctorId) || null;
   const waitingCount = queue.filter(
-    (q) => q.status === 'BOOKED' || q.status === 'CHECKED_IN'
+    (q) => q.status === "BOOKED" || q.status === "CHECKED_IN",
   ).length;
 
   return (
@@ -267,16 +290,18 @@ export default function DeskPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Serving Serial</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Serving Serial
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <PulseLogoIcon className="h-4 w-4" />
             </span>
           </div>
           <div className="mt-2 text-2xl font-bold text-[#10382C] sm:text-3xl">
-            {currentlyServing ? `#${currentlyServing}` : '—'}
+            {currentlyServing ? `#${currentlyServing}` : "—"}
           </div>
           <div className="mt-1 truncate text-[11px] font-medium text-[#1A8A68]">
-            {selectedDoctor ? selectedDoctor.fullName : 'Select doctor'}
+            {selectedDoctor ? selectedDoctor.fullName : "Select doctor"}
           </div>
         </div>
 
@@ -297,7 +322,9 @@ export default function DeskPage() {
 
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Patients Loaded</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Patients Loaded
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <UsersIcon className="h-4 w-4" />
             </span>
@@ -321,7 +348,7 @@ export default function DeskPage() {
             {flagged.length}
           </div>
           <div className="mt-1 text-[11px] font-medium text-amber-700">
-            {flagged.length > 0 ? 'Needs reschedule' : 'All queues clear'}
+            {flagged.length > 0 ? "Needs reschedule" : "All queues clear"}
           </div>
         </div>
       </div>
@@ -337,7 +364,8 @@ export default function DeskPage() {
                 Flagged Appointments Needing Reschedule ({flagged.length})
               </h2>
               <p className="text-xs text-amber-800">
-                Choose Pick New Slot then click any open slot below to atomically rebook.
+                Choose Pick New Slot then click any open slot below to
+                atomically rebook.
               </p>
             </div>
           </div>
@@ -349,10 +377,15 @@ export default function DeskPage() {
                 className="flex flex-col justify-between gap-3 rounded-2xl border border-amber-200 bg-white p-3.5 text-sm sm:flex-row sm:items-center"
               >
                 <div>
-                  <span className="font-semibold text-[#10382C]">{f.patient.fullName}</span>{' '}
-                  <span className="text-xs text-[#64857B]">({f.patient.phone || 'N/A'})</span>
+                  <span className="font-semibold text-[#10382C]">
+                    {f.patient.fullName}
+                  </span>{" "}
+                  <span className="text-xs text-[#64857B]">
+                    ({f.patient.phone || "N/A"})
+                  </span>
                   <div className="mt-0.5 text-xs text-[#5E8075]">
-                    {f.doctor.user.fullName} · {f.queueDate} {f.dhakaTime} · Serial #{f.serialNumber}
+                    {f.doctor.user.fullName} · {f.queueDate} {f.dhakaTime} ·
+                    Serial #{f.serialNumber}
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-2">
@@ -362,14 +395,18 @@ export default function DeskPage() {
                     }
                     className={`rounded-xl px-3 py-1.5 text-xs font-semibold text-white transition ${
                       rebookTargetId === f.id
-                        ? 'bg-amber-600'
-                        : 'bg-[#0E4A3A] hover:bg-[#176550]'
+                        ? "bg-amber-600"
+                        : "bg-[#0E4A3A] hover:bg-[#176550]"
                     }`}
                   >
-                    {rebookTargetId === f.id ? 'Cancel Rebook Mode' : 'Pick New Slot'}
+                    {rebookTargetId === f.id
+                      ? "Cancel Rebook Mode"
+                      : "Pick New Slot"}
                   </button>
                   <button
-                    onClick={() => handleStatusChange(f.id, f.status, 'CANCELLED')}
+                    onClick={() =>
+                      handleStatusChange(f.id, f.status, "CANCELLED")
+                    }
                     className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                   >
                     Cancel Booking
@@ -418,14 +455,16 @@ export default function DeskPage() {
                     onClick={() => setSelectedPatient(p)}
                     className={`flex w-full items-center justify-between rounded-xl border px-3 py-2 text-left text-xs transition ${
                       selectedPatient?.id === p.id
-                        ? 'border-[#0E4A3A] bg-[#0E4A3A] text-white shadow-sm'
-                        : 'border-[#E3F1EC] bg-[#F9FCFB] text-[#10382C] hover:border-[#B6DDD0]'
+                        ? "border-[#0E4A3A] bg-[#0E4A3A] text-white shadow-sm"
+                        : "border-[#E3F1EC] bg-[#F9FCFB] text-[#10382C] hover:border-[#B6DDD0]"
                     }`}
                   >
                     <span className="font-semibold">{p.fullName}</span>
                     <span
                       className={
-                        selectedPatient?.id === p.id ? 'text-emerald-100' : 'text-[#64857B]'
+                        selectedPatient?.id === p.id
+                          ? "text-emerald-100"
+                          : "text-[#64857B]"
                       }
                     >
                       {p.phone || p.email}
@@ -434,7 +473,10 @@ export default function DeskPage() {
                 ))}
               </div>
 
-              <form onSubmit={handleQuickCreate} className="mt-4 border-t border-[#E6F3EE] pt-4">
+              <form
+                onSubmit={handleQuickCreate}
+                className="mt-4 border-t border-[#E6F3EE] pt-4"
+              >
                 <p className="text-xs font-semibold text-[#2B574A]">
                   Quick-Create Walk-In Patient
                 </p>
@@ -468,7 +510,10 @@ export default function DeskPage() {
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h2 className="text-base font-bold text-[#124133]">
-                    2. {rebookTargetId ? 'Rebook Flagged Slot' : 'Book Appointment Slot'}
+                    2.{" "}
+                    {rebookTargetId
+                      ? "Rebook Flagged Slot"
+                      : "Book Appointment Slot"}
                   </h2>
                   <p className="text-xs text-[#64857B]">
                     Choose doctor and open Asia/Dhaka slot
@@ -489,7 +534,7 @@ export default function DeskPage() {
               >
                 {doctors.map((d) => (
                   <option key={d.id} value={d.id}>
-                    {d.fullName} — {d.specialty} ({d.branchName})
+                    {d.fullName} -{d.specialty} ({d.branchName})
                   </option>
                 ))}
               </select>
@@ -501,7 +546,7 @@ export default function DeskPage() {
               )}
               {rebookTargetId && (
                 <div className="mt-2.5 rounded-xl bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-800">
-                  Rebook mode active — click an available slot below
+                  Rebook mode active -click an available slot below
                 </div>
               )}
 
@@ -510,11 +555,13 @@ export default function DeskPage() {
                   <button
                     key={s.slotStart}
                     disabled={!s.isAvailable}
-                    onClick={() => handleBookOrRebook(selectedDoctor.id, s.slotStart)}
+                    onClick={() =>
+                      handleBookOrRebook(selectedDoctor.id, s.slotStart)
+                    }
                     className={`rounded-xl border px-2.5 py-1.5 text-xs font-semibold transition ${
                       s.isAvailable
-                        ? 'border-[#C7E4DA] bg-white text-[#124133] hover:border-[#0E4A3A] hover:bg-[#0E4A3A] hover:text-white'
-                        : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through'
+                        ? "border-[#C7E4DA] bg-white text-[#124133] hover:border-[#0E4A3A] hover:bg-[#0E4A3A] hover:text-white"
+                        : "cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400 line-through"
                     }`}
                   >
                     #{s.serialNumber} {s.label}
@@ -525,16 +572,23 @@ export default function DeskPage() {
           </div>
 
           {/* Daily Queue */}
-          <section id="live-queue" className="luxury-card rounded-3xl p-5 sm:p-6">
+          <section
+            id="live-queue"
+            className="luxury-card rounded-3xl p-5 sm:p-6"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-[#124133]">
-                  Daily Queue {selectedDoctor ? `— ${selectedDoctor.fullName}` : ''}
+                  Daily Queue{" "}
+                  {selectedDoctor ? `-${selectedDoctor.fullName}` : ""}
                 </h2>
-                <p className="text-xs text-[#64857B]">{date} · Optimistic concurrency protected</p>
+                <p className="text-xs text-[#64857B]">
+                  {date} · Optimistic concurrency protected
+                </p>
               </div>
               <span className="rounded-full bg-[#EAF5F1] px-3.5 py-1 text-xs font-semibold text-[#116049]">
-                Currently Serving: {currentlyServing ? `#${currentlyServing}` : 'None'}
+                Currently Serving:{" "}
+                {currentlyServing ? `#${currentlyServing}` : "None"}
               </span>
             </div>
 
@@ -556,9 +610,11 @@ export default function DeskPage() {
                       <span className="text-xs font-semibold text-[#4E7469]">
                         {row.dhakaTime}
                       </span>
-                      <span className="font-semibold text-[#10382C]">{row.patientName}</span>
+                      <span className="font-semibold text-[#10382C]">
+                        {row.patientName}
+                      </span>
                       <span className="text-xs text-[#64857B]">
-                        ({row.patientPhone || 'No phone'})
+                        ({row.patientPhone || "No phone"})
                       </span>
                       {row.needsReschedule && (
                         <span className="rounded-full bg-rose-100 px-2.5 py-0.5 text-[11px] font-semibold text-rose-700">
@@ -570,46 +626,64 @@ export default function DeskPage() {
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span
                         className={`rounded-full px-2.5 py-1 text-[11px] font-semibold ${
-                          STATUS_STYLE[row.status] || 'bg-slate-100 text-slate-700'
+                          STATUS_STYLE[row.status] ||
+                          "bg-slate-100 text-slate-700"
                         }`}
                       >
                         {row.status}
                       </span>
-                      {row.status === 'BOOKED' && (
+                      {row.status === "BOOKED" && (
                         <button
-                          onClick={() => handleStatusChange(row.id, row.status, 'CHECKED_IN')}
+                          onClick={() =>
+                            handleStatusChange(row.id, row.status, "CHECKED_IN")
+                          }
                           className="rounded-xl border border-[#C7E4DA] bg-white px-2.5 py-1 text-xs font-semibold text-[#124133] hover:bg-[#EAF5F1]"
                         >
                           Check In
                         </button>
                       )}
-                      {(row.status === 'BOOKED' || row.status === 'CHECKED_IN') && (
+                      {(row.status === "BOOKED" ||
+                        row.status === "CHECKED_IN") && (
                         <>
                           <button
                             onClick={() =>
-                              handleStatusChange(row.id, row.status, 'IN_CONSULTATION')
+                              handleStatusChange(
+                                row.id,
+                                row.status,
+                                "IN_CONSULTATION",
+                              )
                             }
                             className="rounded-xl bg-[#0E4A3A] px-2.5 py-1 text-xs font-semibold text-white hover:bg-[#176550]"
                           >
                             Start Consult
                           </button>
                           <button
-                            onClick={() => handleStatusChange(row.id, row.status, 'NO_SHOW')}
+                            onClick={() =>
+                              handleStatusChange(row.id, row.status, "NO_SHOW")
+                            }
                             className="rounded-xl border border-amber-200 bg-white px-2.5 py-1 text-xs font-semibold text-amber-700 hover:bg-amber-50"
                           >
                             No Show
                           </button>
                           <button
-                            onClick={() => handleStatusChange(row.id, row.status, 'CANCELLED')}
+                            onClick={() =>
+                              handleStatusChange(
+                                row.id,
+                                row.status,
+                                "CANCELLED",
+                              )
+                            }
                             className="rounded-xl border border-rose-200 bg-white px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50"
                           >
                             Cancel
                           </button>
                         </>
                       )}
-                      {row.status === 'IN_CONSULTATION' && (
+                      {row.status === "IN_CONSULTATION" && (
                         <button
-                          onClick={() => handleStatusChange(row.id, row.status, 'COMPLETED')}
+                          onClick={() =>
+                            handleStatusChange(row.id, row.status, "COMPLETED")
+                          }
                           className="rounded-xl bg-emerald-600 px-2.5 py-1 text-xs font-semibold text-white hover:bg-emerald-700"
                         >
                           Complete
@@ -632,7 +706,9 @@ export default function DeskPage() {
             </div>
             <h3 className="mt-4 text-base font-bold">Desk Concurrency Guard</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/85">
-              All bookings lock the doctor row inside PostgreSQL, preventing slot collisions and double active consultations across concurrent desks.
+              All bookings lock the doctor row inside PostgreSQL, preventing
+              slot collisions and double active consultations across concurrent
+              desks.
             </p>
           </div>
         </aside>

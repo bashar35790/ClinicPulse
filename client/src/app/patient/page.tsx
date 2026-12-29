@@ -1,19 +1,19 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { DhakaCalendar } from '@/components/DhakaCalendar';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { DhakaCalendar } from "@/components/DhakaCalendar";
 import {
   BellIcon,
   CalendarIcon,
   ClockIcon,
   PulseLogoIcon,
   StethoscopeIcon,
-} from '@/components/Icons';
-import { NavShell } from '@/components/NavShell';
-import { apiFetch, AuthUser, getStoredAuth } from '@/lib/api';
-import { getTodayDhakaDate } from '@/lib/dhaka';
-import { createClinicSocket } from '@/lib/socket';
+} from "@/components/Icons";
+import { NavShell } from "@/components/NavShell";
+import { apiFetch, AuthUser, getStoredAuth } from "@/lib/api";
+import { getTodayDhakaDate } from "@/lib/dhaka";
+import { createClinicSocket } from "@/lib/socket";
 
 interface DoctorSlot {
   serialNumber: number;
@@ -61,42 +61,57 @@ interface NotificationItem {
 }
 
 const STATUS_STYLE: Record<string, string> = {
-  BOOKED: 'bg-[#E5F4EF] text-[#116049]',
-  CHECKED_IN: 'bg-sky-50 text-sky-700',
-  IN_CONSULTATION: 'bg-[#0E4A3A] text-white',
-  COMPLETED: 'bg-emerald-50 text-emerald-700',
-  CANCELLED: 'bg-slate-100 text-slate-500',
-  NO_SHOW: 'bg-amber-50 text-amber-700',
+  BOOKED: "bg-[#E5F4EF] text-[#116049]",
+  CHECKED_IN: "bg-sky-50 text-sky-700",
+  IN_CONSULTATION: "bg-[#0E4A3A] text-white",
+  COMPLETED: "bg-emerald-50 text-emerald-700",
+  CANCELLED: "bg-slate-100 text-slate-500",
+  NO_SHOW: "bg-amber-50 text-amber-700",
 };
 
 export default function PatientPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string>('');
+  const [token, setToken] = useState<string>("");
   const [date, setDate] = useState<string>(getTodayDhakaDate);
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
   const [appointments, setAppointments] = useState<MyAppointment[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [reason, setReason] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [socketConnected, setSocketConnected] = useState(false);
 
-  const loadData = useCallback(async (authToken: string, targetDate: string) => {
-    const [docRes, apptRes, noteRes] = await Promise.all([
-      apiFetch<{ doctors: DoctorItem[] }>(`/api/doctors?date=${targetDate}`, {}, authToken),
-      apiFetch<{ appointments: MyAppointment[] }>('/api/appointments/my', {}, authToken),
-      apiFetch<{ notifications: NotificationItem[] }>('/api/notifications', {}, authToken),
-    ]);
-    setDoctors(docRes.doctors);
-    setAppointments(apptRes.appointments);
-    setNotifications(noteRes.notifications);
-  }, []);
+  const loadData = useCallback(
+    async (authToken: string, targetDate: string) => {
+      const [docRes, apptRes, noteRes] = await Promise.all([
+        apiFetch<{ doctors: DoctorItem[] }>(
+          `/api/doctors?date=${targetDate}`,
+          {},
+          authToken,
+        ),
+        apiFetch<{ appointments: MyAppointment[] }>(
+          "/api/appointments/my",
+          {},
+          authToken,
+        ),
+        apiFetch<{ notifications: NotificationItem[] }>(
+          "/api/notifications",
+          {},
+          authToken,
+        ),
+      ]);
+      setDoctors(docRes.doctors);
+      setAppointments(apptRes.appointments);
+      setNotifications(noteRes.notifications);
+    },
+    [],
+  );
 
   useEffect(() => {
     const auth = getStoredAuth();
-    if (!auth || auth.user.role !== 'PATIENT') {
-      router.replace('/');
+    if (!auth || auth.user.role !== "PATIENT") {
+      router.replace("/");
       return;
     }
     setUser(auth.user);
@@ -108,7 +123,11 @@ export default function PatientPage() {
     const rooms = new Set<string>();
     for (const d of doctors) rooms.add(`${d.id}:${date}`);
     for (const a of appointments) {
-      if (a.status === 'BOOKED' || a.status === 'CHECKED_IN' || a.status === 'IN_CONSULTATION') {
+      if (
+        a.status === "BOOKED" ||
+        a.status === "CHECKED_IN" ||
+        a.status === "IN_CONSULTATION"
+      ) {
         rooms.add(`${a.doctorId}:${a.queueDate}`);
       }
     }
@@ -121,21 +140,21 @@ export default function PatientPage() {
 
     const joinRooms = () => {
       for (const room of activeQueueRooms) {
-        const [doctorId, qDate] = room.split(':');
-        socket.emit('joinQueue', { doctorId, date: qDate });
+        const [doctorId, qDate] = room.split(":");
+        socket.emit("joinQueue", { doctorId, date: qDate });
       }
     };
 
-    socket.on('connect', () => {
+    socket.on("connect", () => {
       setSocketConnected(true);
       joinRooms();
       loadData(token, date).catch(() => {});
     });
-    socket.on('disconnect', () => setSocketConnected(false));
-    socket.on('queue:updated', () => {
+    socket.on("disconnect", () => setSocketConnected(false));
+    socket.on("queue:updated", () => {
       loadData(token, date).catch(() => {});
     });
-    socket.on('notification:new', () => {
+    socket.on("notification:new", () => {
       loadData(token, date).catch(() => {});
     });
 
@@ -145,45 +164,50 @@ export default function PatientPage() {
   }, [token, date, activeQueueRooms, loadData]);
 
   const handleBook = async (doctorId: string, slotStart: string) => {
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
     try {
-      const res = await apiFetch<{ appointment: { serialNumber: number } }>('/api/appointments', {
-        method: 'POST',
-        body: JSON.stringify({
-          doctorId,
-          slotStart,
-          ...(reason ? { reason } : {}),
-        }),
-      });
-      setMessage(`Appointment confirmed — Serial #${res.appointment.serialNumber}`);
-      setReason('');
+      const res = await apiFetch<{ appointment: { serialNumber: number } }>(
+        "/api/appointments",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            doctorId,
+            slotStart,
+            ...(reason ? { reason } : {}),
+          }),
+        },
+      );
+      setMessage(
+        `Appointment confirmed -Serial #${res.appointment.serialNumber}`,
+      );
+      setReason("");
       await loadData(token, date);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Booking failed');
+      setError(err instanceof Error ? err.message : "Booking failed");
       await loadData(token, date);
     }
   };
 
   const handleCancel = async (appt: MyAppointment) => {
-    setError('');
+    setError("");
     try {
       await apiFetch(`/api/appointments/${appt.id}/status`, {
-        method: 'PATCH',
+        method: "PATCH",
         body: JSON.stringify({
           currentStatus: appt.status,
-          status: 'CANCELLED',
+          status: "CANCELLED",
         }),
       });
       await loadData(token, date);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cancel failed');
+      setError(err instanceof Error ? err.message : "Cancel failed");
       await loadData(token, date);
     }
   };
 
   const dismissNotification = async (id: string) => {
-    await apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+    await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
     await loadData(token, date);
   };
 
@@ -191,12 +215,15 @@ export default function PatientPage() {
 
   const unreadNotes = notifications.filter((n) => !n.isRead);
   const activeAppointments = appointments.filter(
-    (a) => a.status === 'BOOKED' || a.status === 'CHECKED_IN' || a.status === 'IN_CONSULTATION'
+    (a) =>
+      a.status === "BOOKED" ||
+      a.status === "CHECKED_IN" ||
+      a.status === "IN_CONSULTATION",
   );
   const nextAppt = activeAppointments[0] || null;
   const openSlotsCount = doctors.reduce(
     (acc, d) => acc + d.slots.filter((s) => s.isAvailable).length,
-    0
+    0,
   );
 
   return (
@@ -246,7 +273,9 @@ export default function PatientPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Active Bookings</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Active Bookings
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <CalendarIcon className="h-4 w-4" />
             </span>
@@ -261,22 +290,26 @@ export default function PatientPage() {
 
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Next Serial</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Next Serial
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <PulseLogoIcon className="h-4 w-4" />
             </span>
           </div>
           <div className="mt-2 text-2xl font-bold text-[#10382C] sm:text-3xl">
-            {nextAppt ? `#${nextAppt.serialNumber}` : '—'}
+            {nextAppt ? `#${nextAppt.serialNumber}` : "—"}
           </div>
           <div className="mt-1 truncate text-[11px] font-medium text-[#64857B]">
-            {nextAppt ? `${nextAppt.dhakaTime} Dhaka` : 'No active turn'}
+            {nextAppt ? `${nextAppt.dhakaTime} Dhaka` : "No active turn"}
           </div>
         </div>
 
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Patients Ahead</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Patients Ahead
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <ClockIcon className="h-4 w-4" />
             </span>
@@ -287,13 +320,15 @@ export default function PatientPage() {
           <div className="mt-1 text-[11px] font-medium text-[#1A8A68]">
             {nextAppt?.currentlyServingSerial
               ? `Serving #${nextAppt.currentlyServingSerial}`
-              : 'Live queue tracker'}
+              : "Live queue tracker"}
           </div>
         </div>
 
         <div className="luxury-card rounded-3xl border-t-2 border-t-[#1B7A5E]/40 p-4 sm:p-5">
           <div className="flex items-start justify-between">
-            <span className="text-xs font-medium text-[#64857B]">Open Slots</span>
+            <span className="text-xs font-medium text-[#64857B]">
+              Open Slots
+            </span>
             <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#0E4A3A] text-white">
               <StethoscopeIcon className="h-4 w-4" />
             </span>
@@ -310,7 +345,10 @@ export default function PatientPage() {
       {/* Main Content + Right Rail */}
       <div className="grid gap-6 xl:grid-cols-12">
         <div className="space-y-6 xl:col-span-8">
-          <section id="appointments" className="luxury-card rounded-3xl p-5 sm:p-6">
+          <section
+            id="appointments"
+            className="luxury-card rounded-3xl p-5 sm:p-6"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
                 <h2 className="text-base font-bold text-[#124133]">
@@ -349,17 +387,20 @@ export default function PatientPage() {
                         </span>
                       </div>
                       <div className="text-xs text-[#5E8075]">
-                        {a.queueDate} at <strong className="text-[#10382C]">{a.dhakaTime}</strong>{' '}
+                        {a.queueDate} at{" "}
+                        <strong className="text-[#10382C]">
+                          {a.dhakaTime}
+                        </strong>{" "}
                         (Asia/Dhaka)
                       </div>
-                      {(a.status === 'BOOKED' || a.status === 'CHECKED_IN') && (
+                      {(a.status === "BOOKED" || a.status === "CHECKED_IN") && (
                         <div className="inline-flex flex-wrap items-center gap-2 rounded-xl bg-[#EAF6F2] px-3 py-1 text-xs font-medium text-[#125B45]">
                           <span>
-                            Serving:{' '}
+                            Serving:{" "}
                             <strong>
                               {a.currentlyServingSerial
                                 ? `#${a.currentlyServingSerial}`
-                                : 'Not started'}
+                                : "Not started"}
                             </strong>
                           </span>
                           <span>·</span>
@@ -378,12 +419,13 @@ export default function PatientPage() {
                       )}
                       <span
                         className={`rounded-full px-3 py-1 text-xs font-semibold ${
-                          STATUS_STYLE[a.status] || 'bg-slate-100 text-slate-700'
+                          STATUS_STYLE[a.status] ||
+                          "bg-slate-100 text-slate-700"
                         }`}
                       >
                         {a.status}
                       </span>
-                      {(a.status === 'BOOKED' || a.status === 'CHECKED_IN') && (
+                      {(a.status === "BOOKED" || a.status === "CHECKED_IN") && (
                         <button
                           onClick={() => handleCancel(a)}
                           className="rounded-xl border border-rose-200 bg-white px-3 py-1.5 text-xs font-semibold text-rose-700 transition hover:bg-rose-50"
@@ -398,14 +440,18 @@ export default function PatientPage() {
             )}
           </section>
 
-          <section id="book-slot" className="luxury-card rounded-3xl p-5 sm:p-6">
+          <section
+            id="book-slot"
+            className="luxury-card rounded-3xl p-5 sm:p-6"
+          >
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div>
                 <h2 className="text-base font-bold text-[#124133]">
                   Book an Appointment
                 </h2>
                 <p className="text-xs text-[#64857B]">
-                  Select an available Asia/Dhaka slot — serial matches slot position
+                  Select an available Asia/Dhaka slot -serial matches slot
+                  position
                 </p>
               </div>
               <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
@@ -427,7 +473,9 @@ export default function PatientPage() {
 
             <div className="mt-5 space-y-4">
               {doctors.map((doc) => {
-                const availCount = doc.slots.filter((s) => s.isAvailable).length;
+                const availCount = doc.slots.filter(
+                  (s) => s.isAvailable,
+                ).length;
                 return (
                   <div
                     key={doc.id}
@@ -435,7 +483,9 @@ export default function PatientPage() {
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
-                        <div className="font-semibold text-[#10382C]">{doc.fullName}</div>
+                        <div className="font-semibold text-[#10382C]">
+                          {doc.fullName}
+                        </div>
                         <div className="text-xs text-[#5E8075]">
                           {doc.specialty} · {doc.branchName}
                         </div>
@@ -458,8 +508,8 @@ export default function PatientPage() {
                             onClick={() => handleBook(doc.id, slot.slotStart)}
                             className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
                               slot.isAvailable
-                                ? 'border-[#C7E4DA] bg-white text-[#124133] hover:border-[#0E4A3A] hover:bg-[#0E4A3A] hover:text-white'
-                                : 'cursor-not-allowed border-slate-200 bg-slate-100/80 text-slate-400 line-through'
+                                ? "border-[#C7E4DA] bg-white text-[#124133] hover:border-[#0E4A3A] hover:bg-[#0E4A3A] hover:text-white"
+                                : "cursor-not-allowed border-slate-200 bg-slate-100/80 text-slate-400 line-through"
                             }`}
                           >
                             #{slot.serialNumber} · {slot.label}
@@ -479,7 +529,9 @@ export default function PatientPage() {
           <DhakaCalendar selectedDate={date} onSelectDate={setDate} />
 
           <div className="luxury-card rounded-3xl p-5">
-            <h3 className="text-sm font-bold text-[#124133]">Today&apos;s Doctors</h3>
+            <h3 className="text-sm font-bold text-[#124133]">
+              Today&apos;s Doctors
+            </h3>
             <div className="mt-3 space-y-2.5">
               {doctors.map((d) => (
                 <div
@@ -487,8 +539,12 @@ export default function PatientPage() {
                   className="flex items-center justify-between rounded-2xl border border-[#E5F3EE] bg-[#F8FCFA] px-3.5 py-2.5"
                 >
                   <div>
-                    <div className="text-xs font-semibold text-[#10382C]">{d.fullName}</div>
-                    <div className="text-[11px] text-[#64857B]">{d.specialty}</div>
+                    <div className="text-xs font-semibold text-[#10382C]">
+                      {d.fullName}
+                    </div>
+                    <div className="text-[11px] text-[#64857B]">
+                      {d.specialty}
+                    </div>
                   </div>
                   <span className="rounded-xl bg-[#E5F4EF] px-2.5 py-1 text-[11px] font-semibold text-[#116049]">
                     {d.slots.filter((s) => s.isAvailable).length} open
@@ -504,7 +560,9 @@ export default function PatientPage() {
             </div>
             <h3 className="mt-4 text-base font-bold">Live Queue Guarantee</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-emerald-100/85">
-              Your serial number is permanently tied to your scheduled slot in Asia/Dhaka time. Cancelled slots automatically reopen for other patients.
+              Your serial number is permanently tied to your scheduled slot in
+              Asia/Dhaka time. Cancelled slots automatically reopen for other
+              patients.
             </p>
           </div>
         </aside>

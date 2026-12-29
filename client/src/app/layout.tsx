@@ -1,9 +1,10 @@
-import type { Metadata } from 'next';
-import './globals.css';
+import type { Metadata } from "next";
+import "./globals.css";
 
 export const metadata: Metadata = {
-  title: 'ClinicPulse — Appointments & Live Queue',
-  description: 'Healthcare appointment booking and real-time serial queue management',
+  title: "ClinicPulse -Appointments & Live Queue",
+  description:
+    "Healthcare appointment booking and real-time serial queue management",
 };
 
 export default function RootLayout({
