@@ -1,4 +1,4 @@
-# ClinicPulse -Healthcare Appointment & Live Serial Queue
+# ClinicPulse - Healthcare Appointment & Live Serial Queue
 
 A full-stack healthcare appointment booking and real-time serial queue management application built for reliable clinic operations.
 

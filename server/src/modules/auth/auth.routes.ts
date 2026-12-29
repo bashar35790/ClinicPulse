@@ -25,6 +25,7 @@ export function createAuthRouter(loginRateLimitMax = 10) {
   const loginLimiter = rateLimit({
     windowMs: 15 * 60 * 1000,
     max: loginRateLimitMax,
+    skipSuccessfulRequests: true,
     standardHeaders: true,
     legacyHeaders: false,
     message: { error: 'Too many login attempts, please try again later.' },
