@@ -2,7 +2,7 @@ services:
   - type: web
     name: clinicpulse-server
     runtime: node
-    rootDir: fullstack/server
+    rootDir: server
     buildCommand: npm install && npm run build
     startCommand: npm start
     healthCheckPath: /health
