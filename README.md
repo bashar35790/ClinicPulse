@@ -1,4 +1,4 @@
-# ClinicPulse — Healthcare Appointment & Live Serial Queue
+# ClinicPulse -Healthcare Appointment & Live Serial Queue
 
 A full-stack healthcare appointment booking and real-time serial queue management application built for reliable clinic operations.
 
@@ -12,13 +12,13 @@ A full-stack healthcare appointment booking and real-time serial queue managemen
 
 Password for all demo accounts: `password123`
 
-| Role | Email | Notes |
-| --- | --- | --- |
-| **Patient** | `ayesha@clinicpulse.demo` | Book slots, track live serial & patients ahead, view unavailability alerts |
-| **Patient** | `rafiq@clinicpulse.demo` | Second patient account for concurrency/privacy verification |
-| **Receptionist** | `desk@clinicpulse.demo` | Walk-in patient search/quick-create, booking, queue control, flagged rebook |
-| **Doctor** | `dr.rahman@clinicpulse.demo` | Own queue management (`IN_CONSULTATION` / `COMPLETED`) & unavailability flagging |
-| **Admin** | `admin@clinicpulse.demo` | Doctor overview & system-wide audit logs |
+| Role             | Email                        | Notes                                                                            |
+| ---------------- | ---------------------------- | -------------------------------------------------------------------------------- |
+| **Patient**      | `ayesha@clinicpulse.demo`    | Book slots, track live serial & patients ahead, view unavailability alerts       |
+| **Patient**      | `rafiq@clinicpulse.demo`     | Second patient account for concurrency/privacy verification                      |
+| **Receptionist** | `desk@clinicpulse.demo`      | Walk-in patient search/quick-create, booking, queue control, flagged rebook      |
+| **Doctor**       | `dr.rahman@clinicpulse.demo` | Own queue management (`IN_CONSULTATION` / `COMPLETED`) & unavailability flagging |
+| **Admin**        | `admin@clinicpulse.demo`     | Doctor overview & system-wide audit logs                                         |
 
 ---
 
@@ -29,6 +29,7 @@ Password for all demo accounts: `password123`
 - **Database:** PostgreSQL (Neon) with separate `main` and `test` branches
 
 ### Key Integrity Guarantees
+
 - **UTC Storage / `Asia/Dhaka` Slots:** All timestamps (`TIMESTAMPTZ`) are stored in UTC; calendar dates (`queueDate`) and slot positions (`serialNumber`) are calculated in `Asia/Dhaka`.
 - **No Double Booking & Race Safety:** Booking, rebooking, and unavailability transactions lock the `Doctor` row (`SELECT ... FOR UPDATE`) and enforce three partial unique indexes:
   1. `uniq_active_doctor_slot` on `("doctorId", "slotStart") WHERE status <> 'CANCELLED'`
@@ -126,10 +127,12 @@ erDiagram
 ## Local Setup (No Docker)
 
 ### Prerequisites
+
 - Node.js 20+ and npm
 - Hosted Neon PostgreSQL database (`DATABASE_URL` and `TEST_DATABASE_URL`)
 
 ### 1. Backend (`/server`)
+
 ```bash
 cd server
 npm install
@@ -140,9 +143,11 @@ npx prisma migrate deploy
 npm run prisma:seed
 npm run dev
 ```
+
 Backend runs on `http://localhost:4000` (Swagger UI at `http://localhost:4000/api-docs`).
 
 ### 2. Frontend (`/client`)
+
 ```bash
 cd client
 npm install
@@ -150,6 +155,7 @@ cp .env.example .env.local
 # Default NEXT_PUBLIC_API_URL=http://localhost:4000 and NEXT_PUBLIC_SOCKET_URL=http://localhost:4000
 npm run dev
 ```
+
 Frontend runs on `http://localhost:3000`.
 
 ---
@@ -165,6 +171,7 @@ npm test
 ```
 
 Test coverage includes:
+
 - `auth.test.ts`: Registration, login rate limiting (`429`), RBAC (`403`), and walk-in patient search/quick-create.
 - `booking.test.ts`: Concurrent double-booking prevention (`201` vs `409`), slot-position `serialNumber`, cancelled slot rebooking, and patient privacy.
 - `unavailability.test.ts`: Atomic doctor unavailability flagging, patient notifications, audit logging, and receptionist rebooking.

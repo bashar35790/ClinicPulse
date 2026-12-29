@@ -1,11 +1,11 @@
-'use client';
+"use client";
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { NavShell } from '@/components/NavShell';
-import { apiFetch, AuthUser, getStoredAuth } from '@/lib/api';
-import { getTodayDhakaDate } from '@/lib/dhaka';
-import { createClinicSocket } from '@/lib/socket';
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { NavShell } from "@/components/NavShell";
+import { apiFetch, AuthUser, getStoredAuth } from "@/lib/api";
+import { getTodayDhakaDate } from "@/lib/dhaka";
+import { createClinicSocket } from "@/lib/socket";
 
 interface DoctorSlot {
   serialNumber: number;
@@ -55,31 +55,46 @@ interface NotificationItem {
 export default function PatientPage() {
   const router = useRouter();
   const [user, setUser] = useState<AuthUser | null>(null);
-  const [token, setToken] = useState<string>('');
+  const [token, setToken] = useState<string>("");
   const [date, setDate] = useState<string>(getTodayDhakaDate);
   const [doctors, setDoctors] = useState<DoctorItem[]>([]);
   const [appointments, setAppointments] = useState<MyAppointment[]>([]);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
-  const [reason, setReason] = useState('');
-  const [message, setMessage] = useState('');
-  const [error, setError] = useState('');
+  const [reason, setReason] = useState("");
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
   const [socketConnected, setSocketConnected] = useState(false);
 
-  const loadData = useCallback(async (authToken: string, targetDate: string) => {
-    const [docRes, apptRes, noteRes] = await Promise.all([
-      apiFetch<{ doctors: DoctorItem[] }>(`/api/doctors?date=${targetDate}`, {}, authToken),
-      apiFetch<{ appointments: MyAppointment[] }>('/api/appointments/my', {}, authToken),
-      apiFetch<{ notifications: NotificationItem[] }>('/api/notifications', {}, authToken),
-    ]);
-    setDoctors(docRes.doctors);
-    setAppointments(apptRes.appointments);
-    setNotifications(noteRes.notifications);
-  }, []);
+  const loadData = useCallback(
+    async (authToken: string, targetDate: string) => {
+      const [docRes, apptRes, noteRes] = await Promise.all([
+        apiFetch<{ doctors: DoctorItem[] }>(
+          `/api/doctors?date=${targetDate}`,
+          {},
+          authToken,
+        ),
+        apiFetch<{ appointments: MyAppointment[] }>(
+          "/api/appointments/my",
+          {},
+          authToken,
+        ),
+        apiFetch<{ notifications: NotificationItem[] }>(
+          "/api/notifications",
+          {},
+          authToken,
+        ),
+      ]);
+      setDoctors(docRes.doctors);
+      setAppointments(apptRes.appointments);
+      setNotifications(noteRes.notifications);
+    },
+    [],
+  );
 
   useEffect(() => {
     const auth = getStoredAuth();
-    if (!auth || auth.user.role !== 'PATIENT') {
-      router.replace('/');
+    if (!auth || auth.user.role !== "PATIENT") {
+      router.replace("/");
       return;
     }
     setUser(auth.user);
@@ -91,7 +106,11 @@ export default function PatientPage() {
     const rooms = new Set<string>();
     for (const d of doctors) rooms.add(`${d.id}:${date}`);
     for (const a of appointments) {
-      if (a.status === 'BOOKED' || a.status === 'CHECKED_IN' || a.status === 'IN_CONSULTATION') {
+      if (
+        a.status === "BOOKED" ||
+        a.status === "CHECKED_IN" ||
+        a.status === "IN_CONSULTATION"
+      ) {
         rooms.add(`${a.doctorId}:${a.queueDate}`);
       }
     }
@@ -104,21 +123,21 @@ export default function PatientPage() {
 
     const joinRooms = () => {
       for (const room of activeQueueRooms) {
-        const [doctorId, qDate] = room.split(':');
-        socket.emit('joinQueue', { doctorId, date: qDate });
+        const [doctorId, qDate] = room.split(":");
+        socket.emit("joinQueue", { doctorId, date: qDate });
       }
     };
 
-    socket.on('connect', () => {
+    socket.on("connect", () => {
       setSocketConnected(true);
       joinRooms();
       loadData(token, date).catch(() => {});
     });
-    socket.on('disconnect', () => setSocketConnected(false));
-    socket.on('queue:updated', () => {
+    socket.on("disconnect", () => setSocketConnected(false));
+    socket.on("queue:updated", () => {
       loadData(token, date).catch(() => {});
     });
-    socket.on('notification:new', () => {
+    socket.on("notification:new", () => {
       loadData(token, date).catch(() => {});
     });
 
@@ -128,38 +147,48 @@ export default function PatientPage() {
   }, [token, date, activeQueueRooms, loadData]);
 
   const handleBook = async (doctorId: string, slotStart: string) => {
-    setError('');
-    setMessage('');
+    setError("");
+    setMessage("");
     try {
-      const res = await apiFetch<{ appointment: { serialNumber: number } }>('/api/appointments', {
-        method: 'POST',
-        body: JSON.stringify({ doctorId, slotStart, ...(reason ? { reason } : {}) }),
-      });
+      const res = await apiFetch<{ appointment: { serialNumber: number } }>(
+        "/api/appointments",
+        {
+          method: "POST",
+          body: JSON.stringify({
+            doctorId,
+            slotStart,
+            ...(reason ? { reason } : {}),
+          }),
+        },
+      );
       setMessage(`Booked Serial #${res.appointment.serialNumber}`);
-      setReason('');
+      setReason("");
       await loadData(token, date);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Booking failed');
+      setError(err instanceof Error ? err.message : "Booking failed");
       await loadData(token, date);
     }
   };
 
   const handleCancel = async (appt: MyAppointment) => {
-    setError('');
+    setError("");
     try {
       await apiFetch(`/api/appointments/${appt.id}/status`, {
-        method: 'PATCH',
-        body: JSON.stringify({ currentStatus: appt.status, status: 'CANCELLED' }),
+        method: "PATCH",
+        body: JSON.stringify({
+          currentStatus: appt.status,
+          status: "CANCELLED",
+        }),
       });
       await loadData(token, date);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Cancel failed');
+      setError(err instanceof Error ? err.message : "Cancel failed");
       await loadData(token, date);
     }
   };
 
   const dismissNotification = async (id: string) => {
-    await apiFetch(`/api/notifications/${id}/read`, { method: 'PATCH' });
+    await apiFetch(`/api/notifications/${id}/read`, { method: "PATCH" });
     await loadData(token, date);
   };
 
@@ -188,13 +217,21 @@ export default function PatientPage() {
         </div>
       )}
 
-      {error && <div className="mb-4 rounded bg-red-50 p-3 text-sm text-red-700">{error}</div>}
+      {error && (
+        <div className="mb-4 rounded bg-red-50 p-3 text-sm text-red-700">
+          {error}
+        </div>
+      )}
       {message && (
-        <div className="mb-4 rounded bg-emerald-50 p-3 text-sm text-emerald-700">{message}</div>
+        <div className="mb-4 rounded bg-emerald-50 p-3 text-sm text-emerald-700">
+          {message}
+        </div>
       )}
 
       <section className="mb-6 rounded-lg border bg-white p-4">
-        <h2 className="text-base font-semibold">My Appointments & Live Queue</h2>
+        <h2 className="text-base font-semibold">
+          My Appointments & Live Queue
+        </h2>
         {appointments.length === 0 ? (
           <p className="mt-2 text-sm text-slate-500">No appointments yet.</p>
         ) : (
@@ -206,14 +243,20 @@ export default function PatientPage() {
               >
                 <div>
                   <div className="font-medium">
-                    {a.doctor.user.fullName} · {a.doctor.specialty} ({a.doctor.branchName})
+                    {a.doctor.user.fullName} · {a.doctor.specialty} (
+                    {a.doctor.branchName})
                   </div>
                   <div className="text-xs text-slate-600">
-                    {a.queueDate} at {a.dhakaTime} Dhaka · Serial #{a.serialNumber}
+                    {a.queueDate} at {a.dhakaTime} Dhaka · Serial #
+                    {a.serialNumber}
                   </div>
-                  {(a.status === 'BOOKED' || a.status === 'CHECKED_IN') && (
+                  {(a.status === "BOOKED" || a.status === "CHECKED_IN") && (
                     <div className="mt-1 text-xs font-medium text-slate-700">
-                      Currently Serving: {a.currentlyServingSerial ? `#${a.currentlyServingSerial}` : 'Not started'} · Patients Ahead: {a.patientsAhead}
+                      Currently Serving:{" "}
+                      {a.currentlyServingSerial
+                        ? `#${a.currentlyServingSerial}`
+                        : "Not started"}{" "}
+                      · Patients Ahead: {a.patientsAhead}
                     </div>
                   )}
                 </div>
@@ -226,7 +269,7 @@ export default function PatientPage() {
                   <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium">
                     {a.status}
                   </span>
-                  {(a.status === 'BOOKED' || a.status === 'CHECKED_IN') && (
+                  {(a.status === "BOOKED" || a.status === "CHECKED_IN") && (
                     <button
                       onClick={() => handleCancel(a)}
                       className="rounded border border-red-300 px-2 py-1 text-xs text-red-700 hover:bg-red-50"
@@ -243,7 +286,9 @@ export default function PatientPage() {
 
       <section className="rounded-lg border bg-white p-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-base font-semibold">Book an Appointment (Asia/Dhaka Slots)</h2>
+          <h2 className="text-base font-semibold">
+            Book an Appointment (Asia/Dhaka Slots)
+          </h2>
           <div className="flex items-center gap-2 text-sm">
             <input
               type="text"
@@ -265,11 +310,13 @@ export default function PatientPage() {
           {doctors.map((doc) => (
             <div key={doc.id} className="rounded border p-3">
               <div className="font-medium text-slate-900">
-                {doc.fullName} — {doc.specialty} ({doc.branchName})
+                {doc.fullName} -{doc.specialty} ({doc.branchName})
               </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 {doc.slots.length === 0 ? (
-                  <span className="text-xs text-slate-500">No schedule on this date.</span>
+                  <span className="text-xs text-slate-500">
+                    No schedule on this date.
+                  </span>
                 ) : (
                   doc.slots.map((slot) => (
                     <button
@@ -278,8 +325,8 @@ export default function PatientPage() {
                       onClick={() => handleBook(doc.id, slot.slotStart)}
                       className={`rounded border px-2.5 py-1 text-xs font-medium ${
                         slot.isAvailable
-                          ? 'border-slate-300 bg-white text-slate-800 hover:bg-slate-900 hover:text-white'
-                          : 'cursor-not-allowed bg-slate-100 text-slate-400 line-through'
+                          ? "border-slate-300 bg-white text-slate-800 hover:bg-slate-900 hover:text-white"
+                          : "cursor-not-allowed bg-slate-100 text-slate-400 line-through"
                       }`}
                     >
                       #{slot.serialNumber} {slot.label}
